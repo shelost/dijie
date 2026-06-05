@@ -4,6 +4,8 @@
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 	import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
+	let { onReady } = $props();
+
 	/** @type {HTMLCanvasElement} */
 	let canvas;
 	let loaded = $state(false);
@@ -56,11 +58,16 @@
 		const BASE_ROT_X = 0.18;
 		const BASE_ROT_Z = -0.42; // diagonal tilt
 		const SCROLL_SPINS = 0.6; // full turns across the whole page
+		const START_DOWN = -0.65; // model sits a touch low, then rises to center
 
 		let modelReady = false;
+		let introStart = 0; // timestamp when the load-in float begins
+		const INTRO_MS = 1600;
+		const INTRO_RISE = 1.6; // how far below it starts before floating up
+		const INTRO_SPIN = -Math.PI; // half-turn the model unwinds as it rises
 		let targetRotY = BASE_ROT_Y;
 		let currentRotY = BASE_ROT_Y;
-		let currentDrift = 0;
+		let currentDrift = START_DOWN;
 
 		// ---- Load the model --------------------------------------------------
 		const loader = new GLTFLoader();
@@ -84,6 +91,9 @@
 				pivot.rotation.z = BASE_ROT_Z;
 				modelReady = true;
 				loaded = true;
+				introStart = performance.now();
+				canvas.style.opacity = '1';
+				onReady?.();
 			},
 			(evt) => {
 				if (evt.total) progress = Math.round((evt.loaded / evt.total) * 100);
@@ -112,16 +122,25 @@
 			raf = requestAnimationFrame(render);
 
 			if (modelReady) {
-				// Rotation driven by scroll, plus a gentle idle spin.
+				// Load-in progress (eased): 0 at the start of the float, 1 once settled.
+				let introEase = 1;
+				if (introStart) {
+					const e = Math.min(1, (performance.now() - introStart) / INTRO_MS);
+					introEase = 1 - Math.pow(1 - e, 3); // easeOutCubic
+				}
+
+				// Rotation driven by scroll, plus an intro spin that unwinds as
+				// the model slides up into place.
 				targetRotY = BASE_ROT_Y + scrollProgress * Math.PI * 2 * SCROLL_SPINS;
 				currentRotY += (targetRotY - currentRotY) * 0.08;
-				pivot.rotation.y = currentRotY;
+				pivot.rotation.y = currentRotY + (1 - introEase) * INTRO_SPIN;
 
-				// Parallax: the model drifts upward far slower than the page scrolls,
-				// so it appears to trail behind the foreground content.
-				const targetDrift = scrollProgress * 1.6; // world units across full page
+				// Parallax: the model starts a touch low and slowly rises to its
+				// resting (centered) position as the page scrolls — slower than
+				// the page itself, so it trails the foreground content.
+				const targetDrift = START_DOWN * (1 - scrollProgress);
 				currentDrift += (targetDrift - currentDrift) * 0.08;
-				pivot.position.y = currentDrift;
+				pivot.position.y = currentDrift + (1 - introEase) * -INTRO_RISE;
 			}
 
 			renderer.render(scene, camera);
@@ -155,6 +174,8 @@
 		display: block;
 		z-index: 2;
 		pointer-events: none;
+		opacity: 0; /* fades in once the model is ready (set in JS) */
+		transition: opacity 1.2s ease-out;
 	}
 
 	.loader {

@@ -1,11 +1,22 @@
 <script>
 	import Scene from '$lib/Scene.svelte';
+	import { onMount } from 'svelte';
+
+	// Drives the load-in choreography: model floats up, then the title,
+	// then the header slides in. Triggered when the model reports ready.
+	let entered = $state(false);
+
+	onMount(() => {
+		// Safety net so content still reveals if the model never loads.
+		const t = setTimeout(() => (entered = true), 4500);
+		return () => clearTimeout(t);
+	});
 </script>
 
 <!-- The 3D model: fixed, centered, behind the content. -->
-<Scene />
+<Scene onReady={() => (entered = true)} />
 
-<main>
+<main class:entered>
 	<header class="topbar">
 		<span class="wordmark">dijie</span>
 		<nav>
@@ -250,5 +261,71 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.1em;
 		color: var(--muted);
+	}
+
+	/* ---- Load-in choreography ------------------------------------------
+	   Sequence after the model floats up: title floats up, then the header
+	   elements slide down into place one after another. */
+	.kicker {
+		opacity: 0;
+		transform: translate(-50%, 30px);
+	}
+	.brand {
+		opacity: 0;
+		transform: translateY(36px);
+	}
+	.wordmark,
+	nav a {
+		opacity: 0;
+		transform: translateY(-26px);
+	}
+	.scroll-cue {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+
+	main.entered :is(.kicker, .brand, .wordmark, nav a, .scroll-cue) {
+		opacity: 1;
+		transition:
+			opacity 0.9s ease,
+			transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
+	}
+
+	/* title floats up first */
+	main.entered .kicker {
+		transform: translate(-50%, 0);
+		transition-delay: 0.7s;
+	}
+	main.entered .brand {
+		transform: translateY(0);
+		transition-delay: 0.82s;
+	}
+	/* then the header slides in, sequentially from the top */
+	main.entered .wordmark {
+		transform: translateY(0);
+		transition-delay: 1.55s;
+	}
+	main.entered nav a:nth-of-type(1) {
+		transform: translateY(0);
+		transition-delay: 1.7s;
+	}
+	main.entered nav a:nth-of-type(2) {
+		transform: translateY(0);
+		transition-delay: 1.85s;
+	}
+	main.entered .scroll-cue {
+		transform: translateY(0);
+		transition-delay: 2.05s;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		:is(.brand, .wordmark, nav a, .scroll-cue) {
+			opacity: 1 !important;
+			transform: none !important;
+		}
+		.kicker {
+			opacity: 1 !important;
+			transform: translateX(-50%) !important;
+		}
 	}
 </style>
